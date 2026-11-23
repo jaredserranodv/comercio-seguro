@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {resolve} from 'node:path';
+import {Auth} from '../src/auth';
+import {Tokens} from '../src/tokens';
+import {Passwords} from '../src/passwords';
+import {MemoryStore} from './memory-store';
+import {PaymentAuthorization} from '../src/payment-authorization';
+const finance=require(resolve(__dirname,'../../../finance'));
+test('authorization requires session password before lookup and derives amount and owner from server',async()=>{
+ const store=new MemoryStore(), passwords=new Passwords(),keys=generateKeyPairSync('rsa',{modulusLength:3072});
+ const auth=new Auth(store,passwords,new Tokens(keys.privateKey,keys.publicKey),await passwords.hash('dummy password'));
+ const password='a sufficiently long password',email='buyer@example.com';
+ const owner=await auth.register({name:'Buyer',email,password});
+ const login=await auth.login({email,password}); const header=`Bearer ${login.accessToken}`;
+ let lookups=0; const orderId=randomUUID();
+ const service=new PaymentAuthorization(auth,{request:async(to,type,b:any)=>{lookups++;assert.equal(b.ownerId,owner.id);return {ok:true,order:{id:orderId,buyerId:owner.id,currency:'MXN',totalCents:1234,status:'RESERVED',expiresAt:Date.now()+60000}};}},keys.privateKey);
+ const body={paymentId:randomUUID(),orderId,ticketIds:[randomUUID(),randomUUID()],password};
+ await assert.rejects(service.authorize(header,{...body,password:'wrong'}),{status:401});assert.equal(lookups,0);
+ await assert.rejects(service.authorize(header,{...body,totalCents:1}),{status:400});
+ const envelope=await service.authorize(header,body); const payload=finance.validateAuthorization(envelope,keys.publicKey);
+ assert.equal(payload.totalCents,1234);assert.equal(payload.ownerId,owner.id);assert.equal(payload.expiresAt-payload.issuedAt,120000);assert.deepEqual(payload.ticketIds,[...body.ticketIds].sort());
+ await auth.logout({refreshToken:login.refreshToken}); await assert.rejects(service.authorize(header,body),{status:401});assert.equal(lookups,1);
+});

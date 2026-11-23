@@ -1,0 +1,94 @@
+# Loaded automatically with the normal compose.yaml (not isolated -f test files).
+services:
+  wallet-web:
+    build: ./wallet-web
+    environment:
+      BIND_HOST: 0.0.0.0
+      TLS_DIR: /run/wallet-tls
+      GATEWAY_URL: https://gateway:18443
+      GATEWAY_CA_FILE: /run/wallet-tls/ca.pem
+      WALLET_ORIGIN: https://localhost:18448
+    ports: ["127.0.0.1:18448:18448"]
+    volumes:
+      - ./infra/tls/generated/server.pem:/run/wallet-tls/server.pem:ro
+      - ./infra/tls/generated/server-key.pem:/run/wallet-tls/server-key.pem:ro
+      - ./infra/tls/generated/ca.pem:/run/wallet-tls/ca.pem:ro
+    networks: [edge]
+    depends_on:
+      gateway: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  identity-migrate:
+    build: {context: ./backend, dockerfile: identity/Dockerfile}
+    environment: {FINANCE_ENABLED: '1'}
+  store-migrate:
+    build: {context: ./backend, dockerfile: store/Dockerfile}
+    environment: {FINANCE_ENABLED: '1'}
+  bank-migrate:
+    build: {context: ./backend, dockerfile: bank/Dockerfile}
+    environment: {FINANCE_ENABLED: '1'}
+  identity:
+    build: {context: ./backend, dockerfile: identity/Dockerfile}
+    environment: {FINANCE_ENABLED: '1', FINANCE_KEYS_DIR: /run/finance}
+    env_file: ./infra/finance/generated/identity.env
+    volumes:
+      - ./infra/finance/generated/identity:/run/finance:ro
+      - ./infra/tls/rabbitmq-generated/server-ca.pem:/run/rabbit-ca.pem:ro
+  store:
+    build: {context: ./backend, dockerfile: store/Dockerfile}
+    environment: {FINANCE_ENABLED: '1', FINANCE_KEYS_DIR: /run/finance}
+    env_file: ./infra/finance/generated/store.env
+    volumes:
+      - ./infra/finance/generated/store:/run/finance:ro
+      - ./infra/tls/rabbitmq-generated/server-ca.pem:/run/rabbit-ca.pem:ro
+  bank:
+    build: {context: ./backend, dockerfile: bank/Dockerfile}
+    environment: {FINANCE_ENABLED: '1', FINANCE_KEYS_DIR: /run/finance}
+    env_file: ./infra/finance/generated/bank.env
+    volumes:
+      - ./infra/finance/generated/bank:/run/finance:ro
+      - ./infra/tls/rabbitmq-generated/server-ca.pem:/run/rabbit-ca.pem:ro
+  payments-migrate:
+    build: {context: ./backend, dockerfile: payments/Dockerfile}
+    environment: &payments-env
+      DB_HOST: mysql
+      DB_USER: payments
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Ejecuta setup.ps1}
+      DB_NAME: payments
+      FINANCE_ENABLED: '1'
+      FINANCE_KEYS_DIR: /run/finance
+      PAYMENTS_KEYS_DIR: /run/payments
+      JWT_PUBLIC_KEY_FILE: /run/identity-public/jwt-public.pem
+    command: [node, dist/src/migrate.js]
+    depends_on:
+      mysql: {condition: service_healthy}
+    networks: [private]
+    profiles: [tools]
+  payments:
+    build: {context: ./backend, dockerfile: payments/Dockerfile}
+    environment: *payments-env
+    env_file: ./infra/finance/generated/payments.env
+    depends_on:
+      mysql: {condition: service_healthy}
+    networks: [private]
+    volumes:
+      - ./infra/tls/payments-generated/payments.pem:/run/payments/payments.pem:ro
+      - ./infra/tls/payments-generated/payments-key.pem:/run/payments/payments-key.pem:ro
+      - ./infra/tls/payments-generated/client-ca.pem:/run/payments/client-ca.pem:ro
+      - ./infra/tls/identity-generated/jwt-public.pem:/run/identity-public/jwt-public.pem:ro
+      - ./infra/finance/generated/payments:/run/finance:ro
+      - ./infra/tls/rabbitmq-generated/server-ca.pem:/run/rabbit-ca.pem:ro
+  gateway:
+    environment: {PAYMENTS_KEYS_DIR: /run/payments-tls}
+    volumes:
+      - ./infra/tls/payments-generated/server-ca.pem:/run/payments-tls/server-ca.pem:ro
+      - ./infra/tls/payments-generated/gateway-client.pem:/run/payments-tls/gateway-client.pem:ro
+      - ./infra/tls/payments-generated/gateway-client-key.pem:/run/payments-tls/gateway-client-key.pem:ro
+  rabbitmq:
+    volumes:
+      - ./infra/tls/rabbitmq-generated/rabbitmq.pem:/run/rabbit-tls/rabbitmq.pem:ro
+      - ./infra/tls/rabbitmq-generated/rabbitmq-key.pem:/run/rabbit-tls/rabbitmq-key.pem:ro
+      - ./infra/tls/rabbitmq-generated/server-ca.pem:/run/rabbit-tls/server-ca.pem:ro
+      - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./infra/finance/generated/definitions.json:/etc/rabbitmq/definitions.json:ro

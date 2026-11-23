@@ -1,0 +1,6 @@
+CREATE DATABASE IF NOT EXISTS identity;
+CREATE DATABASE IF NOT EXISTS payments;
+CREATE DATABASE IF NOT EXISTS bank;
+CREATE TABLE IF NOT EXISTS identity.permission_probe(id INT);
+CREATE TABLE IF NOT EXISTS payments.permission_probe(id INT);
+CREATE TABLE IF NOT EXISTS bank.permission_probe(id INT);

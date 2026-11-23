@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wallet Web · Comercio Seguro</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.mjs"></script></head>
+<body>
+ <header class="topbar"><a class="brand" href="/" aria-label="Wallet Web, inicio"><span class="mark" aria-hidden="true">W</span><span>Wallet<span class="brand-light"> Web</span><small>COMERCIO SEGURO</small></span></a><span class="demo">Entorno académico · Dinero ficticio</span><button id="logout" class="quiet" hidden>Cerrar sesión</button></header>
+ <main>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <section id="access" class="access">
+   <div class="intro"><p class="eyebrow">TU BILLETERA DIGITAL</p><h1>Tu saldo.<br>Tus tickets.<br>En un solo lugar.</h1><p>Prepara tus próximas compras en Comercio Seguro. Consulta tu saldo y conviértelo en tickets desde tu navegador.</p><div class="intro-note"><span class="note-symbol" aria-hidden="true">◇</span><p>Un mismo comprador, una misma cuenta.<br><strong>Usa el acceso que ya tienes en la tienda.</strong></p></div></div>
+   <form id="login-form" class="card login"><p class="eyebrow">BIENVENIDO DE NUEVO</p><h2>Accede a tu wallet</h2><p class="muted">Ingresa con tu cuenta de Comercio Seguro.</p><label for="email">Correo electrónico</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required placeholder="tu@correo.com"><label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required><button type="submit" class="primary">Iniciar sesión</button><p class="footnote">¿Aún no tienes cuenta? Créala desde la aplicación de la tienda. Al recargar esta página tendrás que iniciar sesión otra vez.</p></form>
+  </section>
+  <section id="wallet" hidden>
+   <div class="page-heading"><div><p class="eyebrow">MI WALLET</p><h1>Hola, <span id="buyer-name"></span></h1><p class="muted">Todo listo para tu próxima compra.</p></div><button id="refresh" class="secondary">Actualizar datos</button></div>
+   <div class="dashboard">
+    <section class="balance-card"><div class="balance-top"><span>Saldo disponible</span><span class="currency">MXN ficticios</span></div><p id="balance" class="balance">—</p><p>Disponible para adquirir tickets</p><div class="balance-rule"></div><p class="balance-note">Recibes $2,000 ficticios una sola vez al activar tu cuenta del Banco. Adquirir tickets descuenta de este saldo.</p></section>
+    <aside class="card how"><p class="eyebrow">CÓMO FUNCIONA</p><h2>De saldo a tickets</h2><p>Elige los valores que necesitas y confirma la adquisición. Tus tickets pertenecen a tu cuenta y estarán disponibles para tus compras en la tienda.</p><div class="chips"><span>Vigencia de 30 días</span><span>Uso personal</span></div></aside>
+   </div>
+   <section class="card purchase"><div class="section-heading"><div><p class="eyebrow">PREPARA TU COMPRA</p><h2>Adquirir tickets</h2></div><span class="muted">Hasta 20 por operación</span></div>
+    <div id="pending-panel" class="pending" hidden><h3>Hay una adquisición por confirmar</h3><p id="pending-detail"></p><p>Recupera el resultado usando la misma operación. El Banco evita repetir el descuento.</p><button id="retry" class="primary">Consultar / reintentar adquisición</button></div>
+    <form id="purchase-form"><fieldset id="selection"><legend class="sr-only">Cantidad de tickets por denominación</legend><div id="denominations" class="denominations"></div></fieldset><div class="purchase-summary"><p><span id="ticket-count">0 tickets</span><strong id="total">$0.00 MXN</strong></p><button id="review" type="submit" class="primary" disabled>Revisar adquisición</button></div></form>
+   </section>
+   <section class="card tickets"><div class="section-heading"><div><p class="eyebrow">TUS TICKETS</p><h2>Disponibilidad y vigencia</h2></div><span id="page-label" class="muted"></span></div><p class="muted">Disponibles, canjeados y vencidos. El estado se actualiza al consultar el Banco.</p><div id="ticket-list" class="ticket-list"></div><nav class="pagination" aria-label="Páginas de tickets"><button id="previous" class="secondary">Anterior</button><button id="next" class="secondary">Siguiente</button></nav></section>
+  </section>
+ </main>
+ <footer>Comercio Seguro <span>Proyecto académico · Sin dinero real</span></footer>
+ <dialog id="confirm-dialog"><form method="dialog"><p class="eyebrow">CONFIRMAR ADQUISICIÓN</p><h2>Convierte tu saldo en tickets</h2><p id="confirm-text"></p><p class="muted">El importe se descontará de tu saldo ficticio. Los tickets tienen una vigencia de 30 días.</p><div class="dialog-actions"><button class="secondary" value="cancel">Volver</button><button id="confirm-buy" class="primary" value="confirm">Confirmar adquisición</button></div></form></dialog>
+</body></html>

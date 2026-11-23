@@ -1,0 +1,17 @@
+# Banco simulado: saldo y emisión
+
+Alcance autorizado por «ok empieza»: implementar primera fase del Banco descrito en Entregable 1. NestJS/MySQL/mTLS como los servicios existentes. Alternativas: reutilizar Identidad para saldos rompe la separación acordada; mantener saldos en memoria pierde garantías. Se mantiene microservicio bank y transacciones InnoDB.
+
+Reglas ya documentadas: 200000 centavos iniciales una vez por comprador; denominaciones 5000,10000,20000,50000; tickets personales, vigencia 30 días, firma RSA-PSS SHA256 RSA3072 salt32. Ninguna recarga libre. Claves de firma distintas de JWT/TLS.
+
+Fase actual: GET /bank/account, POST /bank/tickets, GET /bank/tickets?limit=20&offset=0 y GET /bank/tickets/:id. Gateway consulta Identidad por sesión vigente; Banco valida JWT con clave pública, solo gateway autorizado por mTLS. Propietario de sub, nunca del cuerpo. Listado paginado máximo50, offset10000. Respuestas no-store, errores sin datos internos, ajenos404.
+
+Decisiones del implementador: cuenta provisionada al primer acceso bancario autenticado (GET account o emisión); la transacción de provisión inserta cuenta y abono inicial único. Consultas de tickets no provisionan. POST cuerpo {items:[{valueCents,quantity}]} entre1 y4 denominaciones únicas, cantidades1..20 y máximo20 tickets por operación. UUID Idempotency-Key, SHA256 de items normalizados ordenados. 201 emisión,200 repetición;409 saldo insuficiente o clave con otro contenido;400 esquema;401 sesión;503 fallo transitorio. Rechazos por saldo se conservan, nunca excepciones transitorias. Sin canje, reembolso ni RabbitMQ en esta fase.
+
+Una transacción bloquea solicitud idempotente y cuenta, comprueba saldo, genera tickets, firma y guarda débito/movimiento/tickets/respuesta juntos. Solo responde tras commit. Reintento devuelve exactamente emisión persistida, incluso tras expirar. GET devuelve estado actual AVAILABLE/EXPIRED con hora MySQL. No reembolso automático por expiración. Los tickets expirados no son elegibles para canje futuro. Créditos/débitos guardados para auditoría; importes enteros.
+
+Payload firmado fijo y completo: version1,id UUID,issuer comercio-bank,ownerId UUID,valueCents,currency MXN,issuedAt/expiresAt UTC ISO,kid bank-tickets-v1. JSON UTF8 con orden explícito fijo; envelope {payload,signature} base64url canónico. Verificador rechaza campos extra, tamaños inválidos, algoritmo/clave incorrectos y fechas inconsistentes. Clave pública de confianza por configuración, no provista por ticket. kid liga a esa clave; firma no demuestra disponibilidad (futura consulta/canje atómico en Banco obligatorio).
+
+Migración bank001 tablas accounts, ledger, tickets, issuance_requests y schema_migrations. Credenciales bank existentes, sin acceso cruzado. Runtime claves montadas solo lectura, firma privada solo Banco. Script crea TLS y firma independientes sin sobreescribir existentes. Timeouts acotados, rollback y retry limitado en deadlocks; respuesta incierta requiere misma clave.
+
+Aceptación: firma válida/alteración/tipos/kid/fechas; contrato y propiedad; SQL creación concurrente de cuenta crédito único, débitos concurrentes sin sobregiro, emisión idempotente, rechazo persistido, fallo de firma rollback, persistencia y vencimiento. HTTPS gateway→Banco con sesión vigente y revocada. Pruebas Docker aisladas bank_test. Pruebas locales no sustituyen SQL real. Canje y compensación se diseñan con Pagos en siguiente fase; no exponer endpoint de gasto aún.

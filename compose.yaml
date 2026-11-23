@@ -1,0 +1,163 @@
+name: comercio-seguro-dev
+services:
+  bank-migrate:
+    build: ./backend/bank
+    environment: &bank-env
+      DB_HOST: mysql
+      DB_USER: bank
+      DB_PASSWORD: ${BANK_DB_PASSWORD:?Ejecuta setup.ps1}
+      DB_NAME: bank
+      BANK_KEYS_DIR: /run/bank
+      JWT_PUBLIC_KEY_FILE: /run/identity-public/jwt-public.pem
+    command: [node, dist/src/migrate.js]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [private]
+    profiles: [tools]
+  bank:
+    build: ./backend/bank
+    environment: *bank-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./infra/tls/bank-generated/bank.pem:/run/bank/bank.pem:ro
+      - ./infra/tls/bank-generated/bank-key.pem:/run/bank/bank-key.pem:ro
+      - ./infra/tls/bank-generated/client-ca.pem:/run/bank/client-ca.pem:ro
+      - ./infra/tls/bank-generated/tickets-private.pem:/run/bank/tickets-private.pem:ro
+      - ./infra/tls/bank-generated/tickets-public.pem:/run/bank/tickets-public.pem:ro
+      - ./infra/tls/identity-generated/jwt-public.pem:/run/identity-public/jwt-public.pem:ro
+    networks: [private]
+  store-migrate:
+    build: ./backend/store
+    environment: &store-env
+      DB_HOST: mysql
+      DB_USER: store
+      DB_PASSWORD: ${STORE_DB_PASSWORD:?Ejecuta setup.ps1}
+      DB_NAME: store
+      STORE_KEYS_DIR: /run/store
+      JWT_PUBLIC_KEY_FILE: /run/identity-public/jwt-public.pem
+    command: [node, dist/src/migrate.js]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [private]
+    profiles: [tools]
+  store:
+    build: ./backend/store
+    environment: *store-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./infra/tls/store-generated/store.pem:/run/store/store.pem:ro
+      - ./infra/tls/store-generated/store-key.pem:/run/store/store-key.pem:ro
+      - ./infra/tls/store-generated/client-ca.pem:/run/store/client-ca.pem:ro
+      - ./infra/tls/identity-generated/jwt-public.pem:/run/identity-public/jwt-public.pem:ro
+    networks: [private]
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    profiles: [tools]
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+    ports: ["127.0.0.1:18080:80"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [edge, private]
+  identity-migrate:
+    build: ./backend/identity
+    environment: &identity-env
+      DB_HOST: mysql
+      DB_USER: identity
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Ejecuta setup.ps1}
+      DB_NAME: identity
+      IDENTITY_KEYS_DIR: /run/identity
+    command: [node, dist/src/migrate.js]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [private]
+    profiles: [tools]
+  identity:
+    build: ./backend/identity
+    environment: *identity-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./infra/tls/identity-generated/identity.pem:/run/identity/identity.pem:ro
+      - ./infra/tls/identity-generated/identity-key.pem:/run/identity/identity-key.pem:ro
+      - ./infra/tls/identity-generated/client-ca.pem:/run/identity/client-ca.pem:ro
+      - ./infra/tls/identity-generated/jwt-private.pem:/run/identity/jwt-private.pem:ro
+      - ./infra/tls/identity-generated/jwt-public.pem:/run/identity/jwt-public.pem:ro
+    networks: [private]
+  gateway:
+    build: ./backend/gateway
+    environment:
+      BIND_HOST: 0.0.0.0
+      TLS_DIR: /run/public-tls
+      IDENTITY_KEYS_DIR: /run/internal-tls
+      STORE_KEYS_DIR: /run/store-tls
+      BANK_KEYS_DIR: /run/bank-tls
+    ports: ["127.0.0.1:18443:18443"]
+    volumes:
+      - ./infra/tls/generated/server.pem:/run/public-tls/server.pem:ro
+      - ./infra/tls/generated/server-key.pem:/run/public-tls/server-key.pem:ro
+      - ./infra/tls/identity-generated/server-ca.pem:/run/internal-tls/server-ca.pem:ro
+      - ./infra/tls/identity-generated/gateway-client.pem:/run/internal-tls/gateway-client.pem:ro
+      - ./infra/tls/identity-generated/gateway-client-key.pem:/run/internal-tls/gateway-client-key.pem:ro
+      - ./infra/tls/store-generated/server-ca.pem:/run/store-tls/server-ca.pem:ro
+      - ./infra/tls/store-generated/gateway-client.pem:/run/store-tls/gateway-client.pem:ro
+      - ./infra/tls/store-generated/gateway-client-key.pem:/run/store-tls/gateway-client-key.pem:ro
+      - ./infra/tls/bank-generated/server-ca.pem:/run/bank-tls/server-ca.pem:ro
+      - ./infra/tls/bank-generated/gateway-client.pem:/run/bank-tls/gateway-client.pem:ro
+      - ./infra/tls/bank-generated/gateway-client-key.pem:/run/bank-tls/gateway-client-key.pem:ro
+    depends_on: [identity]
+    networks: [edge, private]
+    healthcheck:
+      test: [CMD, node, -e, "const n=require('net').connect(18443,'127.0.0.1',()=>{n.end();process.exit(0)});n.on('error',()=>process.exit(1));n.setTimeout(2000,()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Ejecuta setup.ps1}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Ejecuta setup.ps1}
+      STORE_DB_PASSWORD: ${STORE_DB_PASSWORD:?Ejecuta setup.ps1}
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Ejecuta setup.ps1}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?Ejecuta setup.ps1}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infra/mysql/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    networks: [private]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SELECT 1" >/dev/null']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4.1
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: comercio
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Ejecuta setup.ps1}
+      RABBITMQ_DEFAULT_VHOST: comercio
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    networks: [private]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+networks:
+  edge:
+    driver: bridge
+  private:
+    internal: true
+volumes:
+  mysql-data:
+  rabbit-data:

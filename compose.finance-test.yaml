@@ -1,0 +1,58 @@
+name: comercio-seguro-finance-tests
+services:
+  mysql:
+    image: mysql:8.4
+    environment: &database-secrets
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Ejecuta setup.ps1}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Ejecuta setup.ps1}
+      STORE_DB_PASSWORD: ${STORE_DB_PASSWORD:?Ejecuta setup.ps1}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?Ejecuta setup.ps1}
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Ejecuta setup.ps1}
+    volumes:
+      - finance-test-data:/var/lib/mysql
+      - ./infra/mysql/finance-test-init.sh:/docker-entrypoint-initdb.d/01-test.sh:ro
+    networks: [tests]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SELECT 1" >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  rabbitmq:
+    image: rabbitmq:4.1
+    hostname: rabbitmq
+    volumes:
+      - ./infra/tls/rabbitmq-generated/rabbitmq.pem:/run/rabbit-tls/rabbitmq.pem:ro
+      - ./infra/tls/rabbitmq-generated/rabbitmq-key.pem:/run/rabbit-tls/rabbitmq-key.pem:ro
+      - ./infra/tls/rabbitmq-generated/server-ca.pem:/run/rabbit-tls/server-ca.pem:ro
+      - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./infra/finance/generated/definitions.json:/etc/rabbitmq/definitions.json:ro
+    networks: [tests]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  test:
+    build: {context: ./backend, dockerfile: finance-test.Dockerfile}
+    environment:
+      <<: *database-secrets
+      DB_HOST: mysql
+      DB_NAME: payments_test
+      DB_USER: payments
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD}
+      FINANCE_ENABLED: '1'
+      FINANCE_ROOT: /run/finance-config
+      AMQP_CA_FILE: /run/rabbit-ca.pem
+    volumes:
+      - ./infra/finance/generated:/run/finance-config:ro
+      - ./infra/tls/rabbitmq-generated/server-ca.pem:/run/rabbit-ca.pem:ro
+      - ./infra/tls/bank-generated/tickets-private.pem:/run/bank/tickets-private.pem:ro
+      - ./infra/tls/bank-generated/tickets-public.pem:/run/bank/tickets-public.pem:ro
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    networks: [tests]
+networks:
+  tests: {internal: true}
+volumes:
+  finance-test-data:

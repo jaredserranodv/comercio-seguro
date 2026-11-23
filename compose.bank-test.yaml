@@ -1,0 +1,39 @@
+name: comercio-seguro-bank-tests
+services:
+  mysql-test:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Ejecuta setup.ps1}
+      MYSQL_DATABASE: bank_test
+      MYSQL_USER: bank
+      MYSQL_PASSWORD: ${BANK_DB_PASSWORD:?Ejecuta setup.ps1}
+    volumes:
+      - bank-test-data:/var/lib/mysql
+    networks: [tests]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SELECT 1" >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  test:
+    build:
+      context: ./backend
+      dockerfile: bank/Dockerfile
+      target: build
+    environment:
+      DB_HOST: mysql-test
+      DB_NAME: bank_test
+      DB_USER: bank
+      DB_PASSWORD: ${BANK_DB_PASSWORD:?Ejecuta setup.ps1}
+    command: [node, --test, --test-concurrency=1, dist/test/mysql.integration.js, dist/test/redemption.integration.js]
+    depends_on:
+      mysql-test:
+        condition: service_healthy
+    networks: [tests]
+networks:
+  tests:
+    internal: true
+volumes:
+  bank-test-data:
+
+

@@ -1,0 +1,51 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {request} from 'node:https';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {createApp} from '../src/create-app';
+const identityRoot=resolve(__dirname,'../../../identity/dist');
+const storeRoot=resolve(__dirname,'../../../store/dist');
+const {createIdentityApp}=require(`${identityRoot}/src/app.js`);
+const {Auth}=require(`${identityRoot}/src/auth.js`);
+const {Passwords}=require(`${identityRoot}/src/passwords.js`);
+const {Tokens}=require(`${identityRoot}/src/tokens.js`);
+const {MemoryStore}=require(`${identityRoot}/test/memory-store.js`);
+const {createStoreApp}=require(`${storeRoot}/src/app.js`);
+const {OrderService}=require(`${storeRoot}/src/order-service.js`);
+const {BuyerToken}=require(`${storeRoot}/src/buyer-token.js`);
+test('pedidos HTTPS → gateway → Identidad y Tienda mTLS: propietario, validación y revocación',async()=>{
+ const keys=generateKeyPairSync('rsa',{modulusLength:2048}),passwords=new Passwords();
+ const tls=(name:string)=>{const file=(n:string)=>readFileSync(resolve(`../../infra/tls/${name}-generated`,n));return {key:file(`${name}-key.pem`),cert:file(`${name}.pem`),ca:file('client-ca.pem'),requestCert:true,rejectUnauthorized:true};};
+ const identity=await createIdentityApp(new Auth(new MemoryStore(),passwords,new Tokens(keys.privateKey,keys.publicKey),await passwords.hash('dummy-not-user')),tls('identity'));
+ let owner='',calls=0;
+ const order={id:randomUUID(),status:'RESERVED',items:[],totalCents:5000,currency:'MXN'};
+ const repo={list:async(buyer:string,limit:number,offset:number)=>buyer===owner?[order].slice(offset,offset+limit):[],create:async(buyer:string)=>{owner=buyer;calls++;return {kind:'success',order,replayed:false};},get:async(buyer:string)=>buyer===owner?order:null,cancel:async(buyer:string)=>buyer===owner?{...order,status:'CANCELLED'}:null};
+ const store=await createStoreApp({list:async()=>[],find:async()=>null},tls('store'),new OrderService(repo,new BuyerToken(keys.publicKey)));
+ await identity.listen(0,'127.0.0.1');await store.listen(0,'127.0.0.1');
+ process.env.IDENTITY_HOST='127.0.0.1';process.env.IDENTITY_PORT=String(identity.getHttpServer().address().port);
+ process.env.STORE_HOST='127.0.0.1';process.env.STORE_PORT=String(store.getHttpServer().address().port);
+ const gateway=await createApp();await gateway.listen(0,'127.0.0.1');
+ const call=(path:string,method:string,body?:unknown,token?:string)=>new Promise<{status:number;body:any}>((resolve,reject)=>{
+  const req=request({hostname:'127.0.0.1',port:gateway.getHttpServer().address().port,path,method,ca:readFileSync('../../infra/tls/generated/ca.pem'),agent:false,headers:{'content-type':'application/json','idempotency-key':randomUUID(),'x-user-id':'attacker',...(token?{authorization:`Bearer ${token}`}:{})}},res=>{let text='';res.on('data',c=>text+=c);res.on('end',()=>resolve({status:res.statusCode!,body:text?JSON.parse(text):null}));});req.on('error',reject);req.end(body===undefined?undefined:JSON.stringify(body));
+ });
+ try {
+  const login=async()=>{const email=`${randomUUID()}@example.com`,password='a secure test password';const user=await call('/auth/register','POST',{name:'Test',email,password});assert.equal(user.status,201);return {user:user.body,session:(await call('/auth/login','POST',{email,password})).body};};
+  const a=await login(),b=await login(),body={items:[{productId:randomUUID(),quantity:1}]};
+  assert.equal((await call('/orders','POST',body)).status,401);assert.equal(calls,0);
+  assert.equal((await call('/orders','POST',{...body,totalCents:1},a.session.accessToken)).status,400);assert.equal(calls,0);
+  assert.equal((await call('/orders','POST',body,a.session.accessToken)).status,201);assert.equal(owner,a.user.id);
+  assert.equal((await call(`/orders/${order.id}`,'GET',undefined,b.session.accessToken)).status,404);
+  assert.equal((await call(`/orders/${order.id}/cancel`,'POST',undefined,b.session.accessToken)).status,404);
+  assert.equal((await call(`/orders/${order.id}`,'GET',undefined,a.session.accessToken)).status,200);
+  assert.equal((await call('/orders?limit=1&offset=0','GET',undefined,a.session.accessToken)).body.items[0].id,order.id);
+  assert.deepEqual((await call('/orders','GET',undefined,b.session.accessToken)).body.items,[]);
+  for(const path of ['/orders?buyer=attacker','/orders?limit=0','/orders?limit=1&limit=2'])assert.equal((await call(path,'GET',undefined,a.session.accessToken)).status,400);
+  assert.equal((await call(`/orders/${order.id}/cancel`,'POST',undefined,a.session.accessToken)).body.status,'CANCELLED');
+  await call('/auth/logout','POST',{refreshToken:a.session.refreshToken});
+  assert.equal((await call('/orders','POST',body,a.session.accessToken)).status,401);assert.equal(calls,1);
+  assert.equal((await call('/orders','GET',undefined,a.session.accessToken)).status,401);
+  await identity.close();assert.equal((await call('/orders','POST',body,b.session.accessToken)).status,503);assert.equal(calls,1);
+ }finally{await gateway.close();await store.close();await identity.close();for(const key of ['STORE_HOST','STORE_PORT','IDENTITY_HOST','IDENTITY_PORT'])delete process.env[key];}
+});

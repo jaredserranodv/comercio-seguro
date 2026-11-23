@@ -1,0 +1,24 @@
+{
+  "name": "comercio-gateway",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "test:payments": "npm --prefix ../identity run build && npm --prefix ../payments run build && npm run build && node --test dist/test/payments-flow.integration.js",
+    "test:catalog": "npm --prefix ../store run build && npm run build && node --test dist/test/catalog-flow.integration.js",
+    "build": "tsc",
+    "test": "npm run build && node --test dist/test/*.e2e-spec.js dist/test/*.test.js",
+    "test:flow": "npm --prefix ../identity run build && npm run build && node --test dist/test/identity-flow.integration.js",
+    "start": "node dist/src/main.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.10",
+    "@nestjs/core": "11.2.10",
+    "@nestjs/platform-express": "11.2.10",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}
