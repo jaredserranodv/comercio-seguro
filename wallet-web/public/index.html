@@ -11,6 +11,9 @@
   </section>
   <section id="wallet" hidden>
    <div class="page-heading"><div><p class="eyebrow">MI WALLET</p><h1>Hola, <span id="buyer-name"></span></h1><p class="muted">Todo listo para tu próxima compra.</p></div><button id="refresh" class="secondary">Actualizar datos</button></div>
+   <section id="login-security" class="card security-card" hidden><h3>Control de seguridad: inicio de sesión</h3><p id="login-security-note" class="muted"></p><button id="login-attack-toggle" class="secondary">¿Qué pasa si esto se ataca?</button>
+    <div id="login-attack-panel" class="demo-col attacker" hidden><p class="role-note">Intentos reales de fuerza bruta contra tu propio correo, sin tocar tu sesión.</p><button id="login-attack-fire" class="secondary">Disparar intentos (hasta el bloqueo real)</button><div id="login-attack-log" class="demo-log" hidden></div></div>
+   </section>
    <div class="dashboard">
     <section class="balance-card"><div class="balance-top"><span>Saldo disponible</span><span class="currency">MXN ficticios</span></div><p id="balance" class="balance">—</p><p>Disponible para adquirir tickets</p><div class="balance-rule"></div><p class="balance-note">Recibes $2,000 ficticios una sola vez al activar tu cuenta del Banco. Adquirir tickets descuenta de este saldo.</p></section>
     <aside class="card how"><p class="eyebrow">CÓMO FUNCIONA</p><h2>De saldo a tickets</h2><p>Elige los valores que necesitas y confirma la adquisición. Tus tickets pertenecen a tu cuenta y estarán disponibles para tus compras en la tienda.</p><div class="chips"><span>Vigencia de 30 días</span><span>Uso personal</span></div></aside>
@@ -18,6 +21,15 @@
    <section class="card purchase"><div class="section-heading"><div><p class="eyebrow">PREPARA TU COMPRA</p><h2>Adquirir tickets</h2></div><span class="muted">Hasta 20 por operación</span></div>
     <div id="pending-panel" class="pending" hidden><h3>Hay una adquisición por confirmar</h3><p id="pending-detail"></p><p>Recupera el resultado usando la misma operación. El Banco evita repetir el descuento.</p><button id="retry" class="primary">Consultar / reintentar adquisición</button></div>
     <form id="purchase-form"><fieldset id="selection"><legend class="sr-only">Cantidad de tickets por denominación</legend><div id="denominations" class="denominations"></div></fieldset><div class="purchase-summary"><p><span id="ticket-count">0 tickets</span><strong id="total">$0.00 MXN</strong></p><button id="review" type="submit" class="primary" disabled>Revisar adquisición</button></div></form>
+    <section id="ticket-security" class="card security-card" hidden><h3>Control de seguridad: firma del ticket emitido (RSA-PSS)</h3><p id="ticket-security-note" class="muted"></p><div id="ticket-security-log" class="demo-log" hidden></div><button id="ticket-attack-toggle" class="secondary">¿Qué pasa si esto se ataca?</button>
+     <div id="ticket-attack-panel" class="demo-col attacker" hidden><p class="role-note">Edita el payload o la firma tal cual viajan y reenvíalo al Banco. Al confirmar, el Banco marca este ticket como canjeado de verdad (igual que en una compra real).</p><textarea id="ticket-attack-payload"></textarea><button id="ticket-attack-send" class="secondary">Reenviar al Banco</button><div id="ticket-attack-result" class="demo-log" hidden></div><span id="ticket-attack-verdict"></span></div>
+    </section>
+   </section>
+   <section id="store" class="card store"><div class="section-heading"><div><p class="eyebrow">COMPRA REAL</p><h2>Comprar en la tienda</h2></div><span class="muted">Paga con tus tickets</span></div><p class="muted">Reserva real, autorización firmada real y canje real en el Banco.</p>
+    <div id="store-list" class="ticket-list"></div>
+    <section id="store-security" class="card security-card" hidden><h3>Control de seguridad: canje del ticket al pagar</h3><div id="store-security-log" class="demo-log" hidden></div><button id="store-attack-toggle" class="secondary">¿Qué pasa si esto se ataca?</button>
+     <div id="store-attack-panel" class="demo-col attacker" hidden><p class="role-note">Reenvía el mismo ticket ya canjeado (doble gasto real) o edítalo (firma rota) y verifica la respuesta real del Banco.</p><textarea id="store-attack-payload"></textarea><button id="store-attack-send" class="secondary">Reenviar al Banco</button><div id="store-attack-result" class="demo-log" hidden></div><span id="store-attack-verdict"></span></div>
+    </section>
    </section>
    <section class="card tickets"><div class="section-heading"><div><p class="eyebrow">TUS TICKETS</p><h2>Disponibilidad y vigencia</h2></div><span id="page-label" class="muted"></span></div><p class="muted">Disponibles, canjeados y vencidos. El estado se actualiza al consultar el Banco.</p><div id="ticket-list" class="ticket-list"></div><nav class="pagination" aria-label="Páginas de tickets"><button id="previous" class="secondary">Anterior</button><button id="next" class="secondary">Siguiente</button></nav></section>
   </section>

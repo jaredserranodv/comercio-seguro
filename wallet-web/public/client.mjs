@@ -55,9 +55,61 @@ export class WalletClient {
  get(path){return this.request(path);}
  issue(pending){return this.request('/bank/tickets',{method:'POST',body:{items:pending.items},headers:{'Idempotency-Key':pending.key}});}
  async logout(){const refreshToken=this.#refresh;this.#clear();if(refreshToken)await this.#send('/auth/logout',{method:'POST',body:{refreshToken}});}
+ register(name,email,password){return this.#send('/auth/register',{method:'POST',body:{name,email:email.trim(),password}});}
+ /** Para los paneles de demo: siempre devuelve {status,body} real (éxito o rechazo), sin la capa de mensajes genéricos de #send. */
+ async authFetch(path,{method='GET',body,headers={}}={}){
+  if(!this.#access)throw new ApiError(401,messages[401]);
+  const run=async token=>{
+   let response;
+   try{response=await this.fetcher('/api'+path,{method,headers:{...headers,...(body?{'Content-Type':'application/json'}:{}),Authorization:`Bearer ${token}`},body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000)});}
+   catch{throw new ApiError(0,'No se confirmó la respuesta.');}
+   const text=await response.text();let json=null;try{json=text?JSON.parse(text):null;}catch{}
+   return {status:response.status,body:json};
+  };
+  let result=await run(this.#access);
+  if(result.status===401){await this.#renew();result=await run(this.#access);}
+  return result;
+ }
+ /** Reutilizado por el flujo real de compra y por /demo-seguridad: verificación RSA-PSS real de un ticket (o reenvío) contra el Banco. */
+ verifyTicketDemo(ticket){return this.authFetch('/bank/tickets/verify-demo',{method:'POST',body:{ticket}});}
+ /**
+  * Reutilizado por el flujo real de compra y por /demo-seguridad (pestaña 6): reserva un producto,
+  * emite los tickets exactos para pagarlo, obtiene la autorización firmada (requiere re-autenticación
+  * con la contraseña real) y paga, esperando a que el pago llegue a un estado terminal real.
+  */
+ async buyProductWithTickets({productId,password}){
+  const product=(await this.authFetch('/products/'+productId)).body;
+  const order=await this.authFetch('/orders',{method:'POST',body:{items:[{productId,quantity:1}]},headers:{'Idempotency-Key':crypto.randomUUID()}});
+  const tickets=await this.authFetch('/bank/tickets',{method:'POST',body:{items:ticketPlan(product.priceCents)},headers:{'Idempotency-Key':crypto.randomUUID()}});
+  const ticketIds=(tickets.body.tickets??[]).map(t=>t.payload.id);
+  const authorization=await this.authFetch('/auth/payment-authorization',{method:'POST',body:{orderId:order.body.id,password,paymentId:crypto.randomUUID(),ticketIds}});
+  if(authorization.status!==200)return {order:order.body,tickets:tickets.body.tickets,authorization,payment:null};
+  let payment=await this.authFetch('/payments',{method:'POST',body:{authorization:authorization.body}});
+  for(let i=0;i<8&&!['SUCCEEDED','REJECTED','CANCELLED','COMPENSATED'].includes(payment.body?.status);i++){
+   await new Promise(r=>setTimeout(r,400));
+   payment=await this.authFetch('/payments/'+payment.body.id,{});
+  }
+  return {order:order.body,tickets:tickets.body.tickets,authorization,payment};
+ }
 }
 
+/** Intento de login "crudo", sin tocar el estado de ninguna sesión: lo usa el panel Atacante para fuerza bruta contra el email del Comprador. */
+export async function rawLogin(email,password){
+ const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password}),cache:'no-store',credentials:'omit',redirect:'error'});
+ const text=await response.text();let body=null;try{body=text?JSON.parse(text):null;}catch{}
+ return {status:response.status,body};
+}
 export const denominations=[5000,10000,20000,50000];
+/** Compone la cantidad exacta de tickets (de mayor a menor denominación) para cubrir un precio real. */
+export function ticketPlan(totalCents){
+ let remaining=totalCents;const items=[];
+ for(const valueCents of [...denominations].sort((a,b)=>b-a)){
+  const quantity=Math.floor(remaining/valueCents);
+  if(quantity>0){items.push({valueCents,quantity});remaining-=valueCents*quantity;}
+ }
+ if(remaining!==0)throw Error('El precio no se puede componer con las denominaciones de ticket disponibles.');
+ return items;
+}
 export function validateItems(items){
  if(!Array.isArray(items)||items.length===0||items.length>4)throw Error('Selecciona al menos un ticket.');
  let count=0;const seen=new Set();

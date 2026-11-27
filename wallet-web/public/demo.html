@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo de seguridad · Comercio Seguro</title><link rel="stylesheet" href="/style.css"><script type="module" src="/demo.mjs"></script></head>
+<body>
+ <header class="topbar"><a class="brand" href="/" aria-label="Wallet Web, inicio"><span class="mark" aria-hidden="true">W</span><span>Wallet<span class="brand-light"> Web</span><small>DEMO DE SEGURIDAD</small></span></a><span class="demo">Entorno académico · Backend real en Docker</span><a href="/" class="quiet">Volver a la wallet</a></header>
+ <main>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <section id="access" class="access">
+   <div class="intro"><p class="eyebrow">ENTREGABLE 4 · DEMOSTRACIÓN EN VIVO</p><h1>Ataca.<br>Observa.<br>Verifica el rechazo.</h1><p>Cada pestaña dispara peticiones reales contra el backend en Docker: Identity, Bank, Store, Payments y Finance. Nada aquí es simulado.</p></div>
+   <form id="login-form" class="card login"><p class="eyebrow">INICIA COMO COMPRADOR</p><h2>Acceso de Comprador</h2><p class="muted">Usa una cuenta real de Comercio Seguro.</p><label for="email">Correo electrónico</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" required placeholder="tu@correo.com"><label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required><button type="submit" class="primary">Entrar como Comprador</button></form>
+  </section>
+  <section id="demo" hidden>
+   <div class="page-heading"><div><p class="eyebrow">COMPRADOR: <span id="buyer-name"></span></p><h1>Demostración de seguridad en vivo</h1><p class="muted">Comprador · Atacante · Banco/Tienda/Gateway — mismas peticiones que usa la app real.</p></div></div>
+   <nav class="demo-tabs" role="tablist" aria-label="Medidas de seguridad">
+    <button role="tab" data-tab="firma" aria-selected="true">1 · Firma del ticket</button>
+    <button role="tab" data-tab="doble-gasto">2 · Doble gasto</button>
+    <button role="tab" data-tab="aes-gcm">3 · Cifrado AES-GCM</button>
+    <button role="tab" data-tab="login">4 · Límite de intentos</button>
+    <button role="tab" data-tab="stock">5 · Última unidad</button>
+    <button role="tab" data-tab="reserva">6 · Vencimiento de reserva</button>
+    <button role="tab" data-tab="rabbit">7 · Eventos duplicados</button>
+   </nav>
+
+   <section id="panel-firma" class="demo-panel active" data-panel="firma">
+    <h2>Firma del ticket (RSA-PSS)</h2><p class="muted">El Comprador emite un ticket real del Banco. El Atacante edita el payload o la firma tal cual viajan y lo reenvía al Banco.</p>
+    <div class="demo-grid">
+     <div class="demo-col"><h3>Comprador</h3><p class="role-note">Emite un ticket real contra el Banco.</p><button id="firma-issue" class="primary">Emitir ticket de $50.00</button><div id="firma-issue-log" class="demo-log" hidden></div></div>
+     <div class="demo-col attacker"><h3>Atacante</h3><p class="role-note">Edita el JSON tal cual viaja y reenvíalo al Banco.</p><label for="firma-ticket">Ticket (payload + firma)</label><textarea id="firma-ticket" disabled placeholder="Emite un ticket primero..."></textarea><button id="firma-send" class="secondary" disabled>Reenviar al Banco</button></div>
+     <div class="demo-col server"><h3>Banco</h3><p class="role-note">Verificación RSA-PSS real (POST /bank/tickets/verify-demo).</p><div id="firma-result" class="demo-log" hidden></div><span id="firma-verdict"></span></div>
+    </div>
+   </section>
+
+   <section id="panel-doble-gasto" class="demo-panel" data-panel="doble-gasto">
+    <h2>Reutilización de ticket (doble gasto)</h2><p class="muted">Usa el mismo ticket de la pestaña 1 (o emite uno nuevo) y reenvíalo sin cambios dos veces.</p>
+    <div class="demo-grid">
+     <div class="demo-col"><h3>Comprador</h3><p class="role-note">Emite un ticket real.</p><button id="dg-issue" class="primary">Emitir ticket de $50.00</button><div id="dg-issue-log" class="demo-log" hidden></div></div>
+     <div class="demo-col attacker"><h3>Atacante</h3><p class="role-note">Reenvía el ticket intacto, dos veces.</p><textarea id="dg-ticket" disabled placeholder="Emite un ticket primero..."></textarea><button id="dg-send1" class="secondary" disabled>1er canje (debería aceptarse)</button><button id="dg-send2" class="secondary" disabled>2do canje — mismo ticket (doble gasto)</button></div>
+     <div class="demo-col server"><h3>Banco</h3><p class="role-note">Primer canje real y segundo intento sobre el mismo ticket.</p><div id="dg-result1" class="demo-log" hidden></div><div id="dg-result2" class="demo-log" hidden></div></div>
+    </div>
+   </section>
+
+   <section id="panel-aes-gcm" class="demo-panel" data-panel="aes-gcm">
+    <h2>Mensaje cifrado entre microservicios (AES-256-GCM)</h2>
+    <p class="demo-note">Pagos sella el mensaje para Banco con el mismo cifrador real (AES-256-GCM + RSA-OAEP + firma RSA-PSS) que usa en producción para enviarle órdenes de canje. Esta ruta de demo solo agrega un punto HTTP para exponer ese tráfico interno real; el par de servicios y las llaves son los mismos que usa el sistema en vivo.</p>
+    <div class="demo-grid">
+     <div class="demo-col"><h3>Comprador</h3><p class="role-note">Pide a Pagos sellar un mensaje real dirigido a Banco.</p><label for="aes-note">Mensaje</label><input id="aes-note" value="confirmar pedido"><button id="aes-seal" class="primary">Sellar (AES-GCM real)</button></div>
+     <div class="demo-col attacker"><h3>Atacante</h3><p class="role-note">Edita un carácter del envelope cifrado y reenvíalo.</p><textarea id="aes-envelope" disabled placeholder="Sella un mensaje primero..."></textarea><button id="aes-open" class="secondary" disabled>Reenviar a Banco (abrir)</button></div>
+     <div class="demo-col server"><h3>Banco</h3><p class="role-note">Apertura real: verifica firma, descifra AES-256-GCM, valida el tag.</p><div id="aes-result" class="demo-log" hidden></div><span id="aes-verdict"></span></div>
+    </div>
+   </section>
+
+   <section id="panel-login" class="demo-panel" data-panel="login">
+    <h2>Credenciales inválidas y límite de intentos</h2><p class="muted">El Atacante intenta iniciar sesión como el Comprador con contraseñas incorrectas, repetidamente.</p>
+    <div class="demo-grid">
+     <div class="demo-col"><h3>Comprador</h3><p class="role-note">Tu sesión real ya está activa; no se toca.</p><p id="login-buyer-email" class="muted"></p></div>
+     <div class="demo-col attacker"><h3>Atacante</h3><p class="role-note">Prueba contraseñas incorrectas contra el email del Comprador.</p><button id="login-attack" class="secondary">Intentar login con password incorrecta</button><button id="login-attack-many" class="secondary">Disparar 8 intentos seguidos</button></div>
+     <div class="demo-col server"><h3>Gateway</h3><p class="role-note">Límite real: 5 intentos/60s por email, 10/60s por IP.</p><div id="login-log" class="demo-log" hidden></div><span id="login-counter" class="muted"></span></div>
+    </div>
+   </section>
+
+   <section id="panel-stock" class="demo-panel" data-panel="stock">
+    <h2>Última unidad de inventario</h2><p class="muted">Dos Compradores reservan al mismo tiempo un producto con una sola unidad disponible.</p>
+    <div class="demo-grid">
+     <div class="demo-col"><h3>Comprador A</h3><p class="role-note">Tu sesión real.</p><label for="stock-product">Producto</label><select id="stock-product"></select><button id="stock-prepare" class="secondary">Preparar escenario (dejar stock=1 con compras reales)</button><div id="stock-prepare-log" class="demo-log" hidden></div></div>
+     <div class="demo-col attacker"><h3>Comprador B (cuenta nueva)</h3><p class="role-note">Se registra en vivo para competir por la última unidad.</p><button id="stock-register-b" class="secondary">Crear Comprador B de prueba</button><p id="stock-b-status" class="muted"></p></div>
+     <div class="demo-col server"><h3>Tienda</h3><p class="role-note">POST /orders simultáneo (SELECT...FOR UPDATE real).</p><button id="stock-race" class="primary" disabled>Disparar la carrera (A y B a la vez)</button><div id="stock-result" class="demo-log" hidden></div></div>
+    </div>
+   </section>
+
+   <section id="panel-reserva" class="demo-panel" data-panel="reserva">
+    <h2>Vencimiento de la reserva (4 minutos reales)</h2><p class="muted">Se espera el tiempo real del servidor, sin acelerarlo.</p>
+    <div class="demo-grid">
+     <div class="demo-col"><h3>Comprador</h3><p class="role-note">Reserva y paga de inmediato (control: debe funcionar).</p><button id="reserva-ok" class="primary">Reservar y pagar ahora</button><div id="reserva-ok-log" class="demo-log" hidden></div></div>
+     <div class="demo-col attacker"><h3>Comprador (mismo, caso vencido)</h3><p class="role-note">Reserva y espera a que venza antes de pagar.</p><button id="reserva-start" class="secondary">Reservar y esperar el vencimiento real</button><p id="reserva-countdown" class="countdown"></p></div>
+     <div class="demo-col server"><h3>Tienda / Identity</h3><p class="role-note">Intento de pago tras vencer la reserva.</p><button id="reserva-late-pay" class="secondary" disabled>Intentar pagar ahora (debe rechazarse)</button><div id="reserva-result" class="demo-log" hidden></div></div>
+    </div>
+   </section>
+
+   <section id="panel-rabbit" class="demo-panel" data-panel="rabbit">
+    <h2>Eventos duplicados o desordenados (RabbitMQ)</h2>
+    <p class="demo-note">Pagos publica un evento real por RabbitMQ (AMQPS) hacia Banco y lo reenvía con el mismo identificador. El inbox transaccional real de Banco (tabla finance_inbox) decide si ya fue procesado.</p>
+    <div class="demo-grid">
+     <div class="demo-col"><h3>Comprador</h3><p class="role-note">Publica un evento real.</p><label for="rabbit-note">Nota del evento</label><input id="rabbit-note" value="evento de prueba"><button id="rabbit-publish" class="primary">Publicar evento</button></div>
+     <div class="demo-col attacker"><h3>Atacante</h3><p class="role-note">Reenvía exactamente el mismo evento ya procesado.</p><button id="rabbit-republish" class="secondary" disabled>Reenviar el mismo evento</button></div>
+     <div class="demo-col server"><h3>Banco</h3><p class="role-note">Contador real de procesamiento (nunca pasa de 1).</p><div id="rabbit-result" class="demo-log" hidden></div></div>
+    </div>
+   </section>
+  </section>
+ </main>
+ <footer>Comercio Seguro <span>Demostración de seguridad · Entorno académico</span></footer>
+</body></html>
