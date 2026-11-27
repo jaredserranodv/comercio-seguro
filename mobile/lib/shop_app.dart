@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'order_screen.dart';
 import 'history_screen.dart';
+import 'security_cards.dart';
 
 class ShopHome extends StatefulWidget {
   const ShopHome({super.key, required this.api});
@@ -323,6 +324,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
             const SizedBox(height: 8),
             const Text('Explora el catálogo · Precios en dinero ficticio'),
+            const SizedBox(height: 16),
+            if (widget.api.user?['email'] is String)
+              LoginSecurityCard(
+                api: widget.api,
+                email: widget.api.user!['email'] as String,
+              ),
             const SizedBox(height: 20),
             if (items.isEmpty)
               const Padding(

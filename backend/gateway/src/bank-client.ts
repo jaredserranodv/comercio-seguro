@@ -3,14 +3,14 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {BadRequestException,GatewayTimeoutException,ServiceUnavailableException} from '@nestjs/common';
 export class BankClient {
- async call(action:'account'|'issue'|'list'|'find',id:string|undefined,authorization:string,key?:string,body?:unknown,query:Record<string,unknown>={}):Promise<{status:number;body:unknown}> {
+ async call(action:'account'|'issue'|'list'|'find'|'verifyDemo'|'openDemo'|'statusDemo',id:string|undefined,authorization:string,key?:string,body?:unknown,query:Record<string,unknown>={}):Promise<{status:number;body:unknown}> {
   const params=new URLSearchParams();
   for(const [name,value] of Object.entries(query)){
    if(!['limit','offset'].includes(name)||typeof value!=='string'||!/^\d{1,5}$/.test(value))throw new BadRequestException('Parámetros inválidos');params.set(name,value);
   }
-  if(action==='find'&&(!id||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))throw new BadRequestException('Identificador inválido');
-  const path=action==='account'?'/bank/account':action==='find'?`/bank/tickets/${id}`:action==='list'?`/bank/tickets?${params}`:'/bank/tickets';
-  return this.send(path,action==='issue'?'POST':'GET',authorization,key,body);
+  if((action==='find'||action==='statusDemo')&&(!id||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))throw new BadRequestException('Identificador inválido');
+  const path=action==='account'?'/bank/account':action==='find'?`/bank/tickets/${id}`:action==='list'?`/bank/tickets?${params}`:action==='verifyDemo'?'/bank/tickets/verify-demo':action==='openDemo'?'/bank/demo/open':action==='statusDemo'?`/bank/demo/status/${id}`:'/bank/tickets';
+  return this.send(path,action==='list'||action==='find'||action==='account'||action==='statusDemo'?'GET':'POST',authorization,key,body);
  }  private async send(
     path: string,
     method: string,

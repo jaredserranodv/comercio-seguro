@@ -395,6 +395,69 @@ class ShopApi {
   Future<Map<String, dynamic>> product(String id) async =>
       await request('GET', '/products/${Uri.encodeComponent(id)}')
           as Map<String, dynamic>;
+
+  /// Para las tarjetas de seguridad: igual que [request], pero nunca lanza por un status
+  /// de rechazo real (401/409/429); siempre devuelve el status y el cuerpo reales.
+  Future<({int status, dynamic body})> rawRequest(
+    String method,
+    String path, {
+    Object? body,
+    String? token,
+  }) async {
+    final client = HttpClient(context: context)..connectionTimeout = timeout;
+    try {
+      return await (() async {
+        final req = await client.openUrl(method, endpoint.resolve(path));
+        req.followRedirects = false;
+        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        if (token != null) {
+          req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        }
+        if (body != null) {
+          req.headers.contentType = ContentType.json;
+          req.write(jsonEncode(body));
+        }
+        final res = await req.close();
+        final bytes = <int>[];
+        await for (final chunk in res) {
+          if (bytes.length + chunk.length > 262144) break;
+          bytes.addAll(chunk);
+        }
+        dynamic parsed;
+        try {
+          parsed = bytes.isEmpty ? null : jsonDecode(utf8.decode(bytes));
+        } catch (_) {}
+        return (status: res.statusCode, body: parsed);
+      })().timeout(timeout);
+    } on Exception {
+      throw const ApiError(
+        'No se pudo conectar de forma segura. Revisa la conexión e inténtalo de nuevo.',
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Usado por la tarjeta de seguridad del login para el ataque de fuerza bruta real.
+  Future<({int status, dynamic body})> rawLoginAttempt(
+    String email,
+    String password,
+  ) => rawRequest(
+    'POST',
+    '/auth/login',
+    body: {'email': email.trim().toLowerCase(), 'password': password},
+  );
+
+  /// Usado por la tarjeta de seguridad del ticket: mismo endpoint real que ya expone
+  /// la Wallet Web (/bank/tickets/verify-demo) para mostrar el rechazo real (doble gasto/firma rota).
+  Future<({int status, dynamic body})> verifyTicketDemo(
+    Map<String, dynamic> ticket,
+  ) => rawRequest(
+    'POST',
+    '/bank/tickets/verify-demo',
+    body: {'ticket': ticket},
+    token: _access,
+  );
 }
 
 String money(int cents) =>

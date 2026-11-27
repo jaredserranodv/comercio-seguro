@@ -44,4 +44,26 @@ export class MysqlBank {
  private view(row:RowDataPacket,now:number){return {ticket:decoded(row.signed_json) as Ticket,status:row.state==='REDEEMED'?'REDEEMED':Number(row.expires_at)<=now?'EXPIRED':'AVAILABLE'};}
  async list(owner:string,limit:number,offset:number){return this.tx(async db=>{const now=await this.now(db);const [r]=await db.query<RowDataPacket[]>('SELECT * FROM tickets WHERE owner_id=? ORDER BY id LIMIT ? OFFSET ?',[owner,limit,offset]);return r.map(x=>this.view(x,now));});}
  async find(owner:string,id:string){return this.tx(async db=>{const now=await this.now(db);const [r]=await db.execute<RowDataPacket[]>('SELECT * FROM tickets WHERE owner_id=? AND id=?',[owner,id]);return r[0]?this.view(r[0],now):null;});}
+ /** Demo-only: ejercita el verificador RSA-PSS real y el mismo cambio de estado AVAILABLE->REDEEMED que usa la redención de producción, vía HTTP. */
+ async verifyDemo(owner:string,ticket:unknown):Promise<{accepted:boolean;reason?:string}>{
+  if(!this.signer.verify(ticket))return {accepted:false,reason:'INVALID_SIGNATURE'};
+  const t=ticket as Ticket;
+  if(t.payload.ownerId!==owner)return {accepted:false,reason:'NOT_OWNER'};
+  return this.tx(async db=>{
+   const now=await this.now(db);
+   const [rows]=await db.execute<RowDataPacket[]>('SELECT * FROM tickets WHERE id=? FOR UPDATE',[t.payload.id]);
+   const row=rows[0];
+   if(!row)return {accepted:false,reason:'NOT_FOUND'};
+   if(row.state==='REDEEMED')return {accepted:false,reason:'ALREADY_REDEEMED'};
+   if(Number(row.expires_at)<=now)return {accepted:false,reason:'EXPIRED'};
+   await db.execute("UPDATE tickets SET state='REDEEMED' WHERE id=?",[t.payload.id]);
+   return {accepted:true};
+  });
+ }
+ /** Demo-only: contador real de un evento de RabbitMQ recibido por esta instancia de Banco (nunca pasa de 1, aunque se reenvíe). */
+ async inboxStatus(id:string){return this.tx(async db=>{
+  const [a]=await db.execute<RowDataPacket[]>('SELECT COUNT(*) n FROM finance_inbox WHERE id=?',[id]);
+  const [b]=await db.execute<RowDataPacket[]>('SELECT COUNT(*) n FROM demo_pings WHERE id=?',[id]);
+  return {received:Number(a[0].n),processed:Number(b[0].n)};
+ });}
 }

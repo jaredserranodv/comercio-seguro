@@ -18,6 +18,7 @@ export async function migrate() {
     for (const [version, filename] of [
       [1, "001_bank.sql"],
       [2, "002_redemption.sql"],
+      [3, "003_demo_pings.sql"],
     ] as const) {
       const [done] = await db.query<any[]>(
         "SELECT version FROM schema_migrations WHERE version=?",

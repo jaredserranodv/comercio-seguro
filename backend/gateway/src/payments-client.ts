@@ -9,14 +9,15 @@ import {
 
 export class PaymentsClient {
   async order(
-    action: "create" | "get" | "cancel" | "forOrder",
+    action: "create" | "get" | "cancel" | "forOrder" | "sealDemo" | "publishDemo" | "republishDemo",
     id: string | undefined,
     authorization: string,
     key?: string,
     body?: unknown,
   ): Promise<{ status: number; body: unknown }> {
+    const needsId = !["create", "sealDemo", "publishDemo"].includes(action);
     if (
-      action !== "create" &&
+      needsId &&
       (!id ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
           id,
@@ -24,12 +25,15 @@ export class PaymentsClient {
     )
       throw new BadRequestException("Identificador inválido");
     const path = action === 'forOrder' ? `/payments/by-order/${id}` :
+      action === 'sealDemo' ? '/payments/demo/seal' :
+      action === 'publishDemo' ? '/payments/demo/publish' :
+      action === 'republishDemo' ? `/payments/demo/republish/${id}` :
       action === "create"
         ? "/payments"
         : `/payments/${id}${action === "cancel" ? "/cancel" : ""}`;
     return this.send(
       path,
-      action === "get" || action === 'forOrder' ? "GET" : "POST",
+      ["get", "forOrder"].includes(action) ? "GET" : "POST",
       authorization,
       key,
       body,

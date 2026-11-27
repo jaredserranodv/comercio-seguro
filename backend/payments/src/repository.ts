@@ -45,6 +45,11 @@ export class Payments {
   await finance().enqueue(db,this.codec,'bank','Cancel',{authorization:decoded(row.authorization_json)},id);
   return this.view((await this.load(db,id))!);
  });}
+ /** Demo-only: Pagos sella un mensaje real (AES-256-GCM+RSA) dirigido a Banco, para que el Atacante lo altere y Banco lo abra/rechace vía HTTP. */
+ sealDemo(note:unknown){return this.codec.seal('bank','Demo',{note:String(note??'')});}
+ /** Demo-only: publica un evento real por RabbitMQ hacia Banco, para mostrar la deduplicación de su inbox transaccional al reenviarlo. */
+ async publishDemo(note:unknown){const {enqueue}=finance();return this.tx(async db=>({id:await enqueue(db,this.codec,'bank','Demo',{note:String(note??'')})}));}
+ async republishDemo(id:string){return this.tx(async db=>{const [r]=await db.execute("UPDATE finance_outbox SET published_at=NULL WHERE id=? AND to_service='bank'",[id]) as any;if(!r.affectedRows)throw new NotFoundException('Evento no encontrado');return {id};});}
  handler=async(db:PoolConnection,message:any)=>{
   const {header,body}=message;
   if(!((header.from==='store'&&['OrderAdmitted','OrderFinalized'].includes(header.type))||(header.from==='bank'&&header.type==='BankResult')))throw new Error('Remitente inválido');

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'payments.dart';
+import 'security_cards.dart';
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({super.key, required this.api, required this.order});
@@ -28,6 +29,16 @@ class _PaymentScreenState extends State<PaymentScreen>
   bool get terminal => terminalPayments.contains(result?['status']);
   bool get locked => attempt != null;
   int get selectedTotal => selected.values.fold(0, (a, b) => a + b);
+  Map<String, dynamic>? get usedTicket {
+    final ids = attempt?.ticketIds ?? selected.keys.toList();
+    if (ids.isEmpty) return null;
+    for (final row in tickets) {
+      if (row['ticket']['payload']['id'] == ids.first) {
+        return row['ticket'] as Map<String, dynamic>;
+      }
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -195,6 +206,10 @@ class _PaymentScreenState extends State<PaymentScreen>
           if (result != null) ...[
             const SizedBox(height: 24),
             PaymentResult(result: result!),
+            if (usedTicket != null) ...[
+              const SizedBox(height: 16),
+              TicketSecurityCard(api: widget.api, ticket: usedTicket!),
+            ],
           ],
           if (error != null)
             Padding(

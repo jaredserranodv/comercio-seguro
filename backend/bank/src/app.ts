@@ -41,6 +41,28 @@ class BankController {
   ) {
     return this.service.find(token, id);
   }
+  @Post("tickets/verify-demo") async verifyDemo(
+    @Headers("authorization") token: unknown,
+    @Body() body: unknown,
+    @Res() res: any,
+  ) {
+    const result = await this.service.verifyDemo(token, body);
+    return res.status(result.accepted ? 200 : 409).json(result);
+  }
+  @Post("demo/open") async openDemo(
+    @Headers("authorization") token: unknown,
+    @Body() body: unknown,
+    @Res() res: any,
+  ) {
+    const result = await this.service.openDemo(token, body);
+    return res.status(result.accepted ? 200 : 409).json(result);
+  }
+  @Get("demo/status/:id") statusDemo(
+    @Headers("authorization") token: unknown,
+    @Param("id") id: string,
+  ) {
+    return this.service.statusDemo(token, id);
+  }
 }
 export async function createBankApp(service: BankService, tls: ServerOptions) {
   @Module({

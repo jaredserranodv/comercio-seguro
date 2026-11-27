@@ -9,6 +9,7 @@ export function createBankHandler(codec:any,authorizationPublicKey:KeyObject,tic
  const {validateAuthorization,intentHash,enqueue}=require(resolve(__dirname,'../../../finance'));
  return async(db:PoolConnection,message:any)=>{
   const {header,body}=message;
+  if(header.type==='Demo'){await db.execute('INSERT INTO demo_pings(id,note,created_at) VALUES(?,?,?)',[header.id,String(body?.note??''),Date.now()]);return;}
   if(header.from!=='payments'||header.to!=='bank'||!['Redeem','Cancel','Compensate'].includes(header.type))throw new Error('Comando bancario no permitido');
   // Verify signature and schema before SQL; expiration only applies to first redemption.
   const authorization=body.authorization,p=validateAuthorization(authorization,authorizationPublicKey,{allowExpired:true});

@@ -12,6 +12,9 @@ class PaymentsController {
  @Get(':id') @Header('Cache-Control','no-store') async get(@Headers('authorization') token:unknown,@Param('id') id:string){return this.payments.get(await this.tokens.buyer(token),uuid(id));}
  @Get('by-order/:orderId') @Header('Cache-Control','no-store') async forOrder(@Headers('authorization') token:unknown,@Param('orderId') id:string){return this.payments.forOrder(await this.tokens.buyer(token),uuid(id));}
  @Post(':id/cancel') async cancel(@Headers('authorization') token:unknown,@Param('id') id:string,@Res() res:any){res.status(200).json(await this.payments.cancel(await this.tokens.buyer(token),uuid(id)));}
+ @Post('demo/seal') async sealDemo(@Headers('authorization') token:unknown,@Body() body:unknown){await this.tokens.buyer(token);return this.payments.sealDemo((body as any)?.note);}
+ @Post('demo/publish') async publishDemo(@Headers('authorization') token:unknown,@Body() body:unknown){await this.tokens.buyer(token);return this.payments.publishDemo((body as any)?.note);}
+ @Post('demo/republish/:id') async republishDemo(@Headers('authorization') token:unknown,@Param('id') id:string){await this.tokens.buyer(token);return this.payments.republishDemo(uuid(id));}
 }
 export async function createPaymentsApp(payments:Payments,tokens:BuyerToken,tls:ServerOptions){
  @Module({controllers:[PaymentsController],providers:[{provide:Payments,useValue:payments},{provide:BuyerToken,useValue:tokens}]})class AppModule{}

@@ -3,7 +3,7 @@ const c=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
 const MAX=128*1024;
-const routes={OrderLookup:['identity','store'],Reply:['store','identity'],OrderAdmit:['payments','store'],OrderAdmitted:['store','payments'],Redeem:['payments','bank'],Cancel:['payments','bank'],Compensate:['payments','bank'],BankResult:['bank','payments'],OrderFinalize:['payments','store'],OrderFinalized:['store','payments']};
+const routes={OrderLookup:['identity','store'],Reply:['store','identity'],OrderAdmit:['payments','store'],OrderAdmitted:['store','payments'],Redeem:['payments','bank'],Cancel:['payments','bank'],Compensate:['payments','bank'],BankResult:['bank','payments'],OrderFinalize:['payments','store'],OrderFinalized:['store','payments'],Demo:['payments','bank']};
 function check(ok,message='Invalid finance message'){if(!ok)throw new Error(message);}
 function uuid(v){return typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);}
 function canonical(v){if(v===null||typeof v==='string'||typeof v==='boolean')return JSON.stringify(v);if(typeof v==='number'){check(Number.isFinite(v));return JSON.stringify(v);}if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';check(v&&typeof v==='object'&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null));return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';}
